@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Federal Ministry</title>
+
+<style>
+body{margin:0;font-family:tahoma;background:#0f1115;color:#eee;}
+header{background:#111;padding:15px;text-align:center;color:#d4af37;font-size:24px;border-bottom:2px solid #8c6b2f;}
+
+.container{display:none;padding:15px;}
+.card{background:#15181e;padding:12px;margin:10px 0;border-radius:8px;border:1px solid #333;}
+
+input,select,button{
+padding:7px;margin:4px;
+background:#1c1f26;
+border:1px solid #444;
+color:#fff;
+border-radius:5px;
+}
+
+button{cursor:pointer;}
+button:hover{background:#2a2f38;}
+
+table{width:100%;border-collapse:collapse;}
+th,td{border:1px solid #333;padding:8px;text-align:center;}
+th{background:#1f222a;color:#d4af37;}
+</style>
+</head>
+
+<body>
+
+<header>🏛️ Federal Ministry</header>
+
+<!-- LOGIN -->
+<div id="startPage" style="text-align:center;margin-top:70px;">
+<input id="loginCode" placeholder="الكود">
+<input id="loginPass" type="password" placeholder="الرمز 1986">
+<button onclick="login()">دخول</button>
+<p id="msg" style="color:red;"></p>
+</div>
+
+<!-- MAIN -->
+<div class="container" id="mainPanel">
+
+<div>
+<span id="userInfo"></span>
+<button onclick="logout()" style="float:left;">خروج</button>
+</div>
+
+<!-- STATS -->
+<div class="card">
+<h3>📊 الإحصائيات</h3>
+<p id="stats"></p>
+</div>
+
+<!-- TASKS (ALL SEE) -->
+<div class="card">
+<h3>📋 المهام</h3>
+<div id="taskList"></div>
+</div>
+
+<!-- EMPLOYEES -->
+<div class="card">
+<h3>👥 الموظفين</h3>
+
+<table>
+<thead>
+<tr>
+<th>الاسم</th>
+<th>الكود</th>
+<th>القطاع</th>
+<th>الرتبة</th>
+<th>الساعات</th>
+<th>الحالة</th>
+<th>تحكم</th>
+</tr>
+</thead>
+<tbody id="empTable"></tbody>
+</table>
+</div>
+
+<!-- ADMIN PANEL -->
+<div class="card" id="adminPanel" style="display:none;">
+<h3>🛠️ لوحة الأدمن</h3>
+
+<h4>➕ إضافة موظف</h4>
+<input id="eName" placeholder="الاسم">
+<input id="eCode" placeholder="الكود (يدوي)">
+<select id="eSector"></select>
+<select id="eRank"></select>
+<button onclick="addEmployee()">إضافة</button>
+
+<hr>
+
+<h4>🏢 إضافة قطاع</h4>
+<input id="newSector" placeholder="قطاع">
+<button onclick="addSector()">إضافة</button>
+
+<hr>
+
+<h4>🏷️ إضافة رتبة</h4>
+<input id="newRank" placeholder="رتبة جديدة">
+<button onclick="addRank()">إضافة</button>
+
+<hr>
+
+<h4>📋 إضافة مهمة</h4>
+<input id="taskInput" placeholder="مهمة">
+<button onclick="addTask()">إضافة</button>
+</div>
+
+</div>
+
+<script>
+
+/* =========================
+   ADMIN CONFIG
+========================= */
+const ADMIN_CODE = "1977";
+
+/* =========================
+   DATA
+========================= */
+
+let sectors = JSON.parse(localStorage.getItem("sectors")) || ["عام"];
+let ranks = JSON.parse(localStorage.getItem("ranks")) || ["عضو","مشرف","مدير"];
+let employees = JSON.parse(localStorage.getItem("employees")) || [];
+let tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+
+let currentUser = null;
+
+/* =========================
+   HASH PASSWORD
+========================= */
+
+function hash(str){
+let h=0;
+for(let i=0;i<str.length;i++){
+h=(h*31+str.charCodeAt(i))>>>0;
+}
+return h.toString();
+}
+
+/* =========================
+   LOGIN (ONLY PASSWORD 1986)
+========================= */
+
+function login(){
+
+if(hash(loginPass.value)!==hash("1986")){
+msg.innerText="❌ رمز خاطئ";
+return;
+}
+
+currentUser={
+code:loginCode.value,
+role:loginCode.value===ADMIN_CODE?"admin":"user"
+};
+
+localStorage.setItem("session",JSON.stringify(currentUser));
+
+startPage.style.display="none";
+mainPanel.style.display="block";
+
+userInfo.innerText=`👤 ${currentUser.code}`;
+
+if(currentUser.role==="admin"){
+adminPanel.style.display="block";
+}
+
+init();
+render();
+updateStats();
+}
+
+/* =========================
+   INIT DROPDOWNS
+========================= */
+
+function init(){
+
+eSector.innerHTML="";
+sectors.forEach(s=>{
+eSector.innerHTML+=`<option>${s}</option>`;
+});
+
+eRank.innerHTML="";
+ranks.forEach(r=>{
+eRank.innerHTML+=`<option>${r}</option>`;
+});
+}
+
+/* =========================
+   ADD SECTOR (ADMIN)
+========================= */
+
+function addSector(){
+if(currentUser.role!=="admin") return;
+
+sectors.push(newSector.value);
+localStorage.setItem("sectors",JSON.stringify(sectors));
+init();
+}
+
+/* =========================
+   ADD RANK (ADMIN ONLY)
+========================= */
+
+function addRank(){
+if(currentUser.role!=="admin") return;
+
+ranks.push(newRank.value);
+localStorage.setItem("ranks",JSON.stringify(ranks));
+init();
+}
+
+/* =========================
+   ADD EMPLOYEE (NO RANDOM CODE)
+========================= */
+
+function addEmployee(){
+if(currentUser.role!=="admin") return;
+
+employees.push({
+name:eName.value,
+code:eCode.value,
+sector:eSector.value,
+rank:eRank.value,
+hours:0,
+active:false,
+start:0
+});
+
+save();
+render();
+updateStats();
+}
+
+/* =========================
+   CHECK IN / OUT (ONLY OWN CODE)
+========================= */
+
+function checkIn(i){
+let e=employees[i];
+
+if(currentUser.code!==e.code) return alert("❌ غير مسموح");
+
+e.active=true;
+e.start=Date.now();
+
+save();
+render();
+updateStats();
+}
+
+function checkOut(i){
+let e=employees[i];
+
+if(currentUser.code!==e.code) return alert("❌ غير مسموح");
+
+e.active=false;
+
+let diff=Date.now()-e.start;
+e.hours=(e.hours||0)+diff/3600000;
+
+save();
+render();
+updateStats();
+}
+
+/* =========================
+   DELETE (ADMIN ONLY)
+========================= */
+
+function deleteEmp(i){
+if(currentUser.role!=="admin") return;
+
+employees.splice(i,1);
+save();
+render();
+updateStats();
+}
+
+/* =========================
+   TASKS (ADMIN ONLY ADD)
+========================= */
+
+function addTask(){
+if(currentUser.role!=="admin") return;
+
+tasks.push({text:taskInput.value,done:false});
+taskInput.value="";
+
+localStorage.setItem("tasks",JSON.stringify(tasks));
+renderTasks();
+}
+
+function renderTasks(){
+
+let box=document.getElementById("taskList");
+box.innerHTML="";
+
+tasks.forEach(t=>{
+box.innerHTML+=`
+<div>
+${t.text}
+</div>
+`;
+});
+}
+
+/* =========================
+   RENDER EMPLOYEES
+========================= */
+
+function render(){
+
+let table="";
+
+employees.forEach((e,i)=>{
+
+table+=`
+<tr>
+<td>${e.name}</td>
+<td>${e.code}</td>
+<td>${e.sector}</td>
+<td>${e.rank}</td>
+<td>${(e.hours||0).toFixed(2)}</td>
+<td>${e.active?"🟢":"🔴"}</td>
+<td>
+<button onclick="checkIn(${i})">دخول</button>
+<button onclick="checkOut(${i})">خروج</button>
+
+${currentUser.role==="admin"?
+`<button onclick="deleteEmp(${i})">حذف</button>`:""}
+</td>
+</tr>
+`;
+});
+
+empTable.innerHTML=table;
+}
+
+/* =========================
+   STATS
+========================= */
+
+function updateStats(){
+
+let total=employees.length;
+let active=employees.filter(e=>e.active).length;
+
+let hours=employees.reduce((s,e)=>{
+return s+((e.hours||0)+(e.active?(Date.now()-e.start)/3600000:0));
+},0);
+
+stats.innerHTML=`
+👥 الموظفين: ${total}<br>
+🟢 الحضور: ${active}<br>
+⏱️ الساعات: ${hours.toFixed(2)}
+`;
+}
+
+/* =========================
+   SAVE
+========================= */
+
+function save(){
+localStorage.setItem("employees",JSON.stringify(employees));
+}
+
+/* =========================
+   LOGOUT
+========================= */
+
+function logout(){
+localStorage.removeItem("session");
+location.reload();
+}
+
+/* LOAD */
+window.onload=function(){
+
+let s=localStorage.getItem("session");
+
+if(s){
+currentUser=JSON.parse(s);
+
+startPage.style.display="none";
+mainPanel.style.display="block";
+
+if(currentUser.role==="admin"){
+adminPanel.style.display="block";
+}
+
+init();
+render();
+renderTasks();
+updateStats();
+}
+}
+
+</script>
+
+</body>
+  </html>
